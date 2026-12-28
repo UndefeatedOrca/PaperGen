@@ -6,6 +6,7 @@ Supports .docx, .typ (Typst), and .tex (LaTeX) templates.
 import sys
 import os
 import json
+from io import BytesIO
 from pathlib import Path
 from datetime import date
 import tkinter as tk
@@ -181,7 +182,11 @@ def generate_docx(cls, template_path, placeholders, output_path):
             replace_in_paragraph(para, placeholders)
         for para in section.footer.paragraphs:
             replace_in_paragraph(para, placeholders)
-    doc.save(str(output_path))
+    # Serialize before reserving the destination, and never truncate a draft.
+    buffer = BytesIO()
+    doc.save(buffer)
+    with output_path.open("xb") as stream:
+        stream.write(buffer.getbuffer())
 
 
 def generate_text(template_path, placeholders, output_path):
@@ -189,7 +194,8 @@ def generate_text(template_path, placeholders, output_path):
     text = template_path.read_text(encoding="utf-8")
     for key, val in placeholders.items():
         text = text.replace(key, val)
-    output_path.write_text(text, encoding="utf-8")
+    with output_path.open("x", encoding="utf-8") as stream:
+        stream.write(text)
 
 
 def generate_paper(cls, template_filename, title, due_date, output_folder):
@@ -343,6 +349,13 @@ class NewPaperWindow:
             )
             messagebox.showinfo("Done", f"Created:\n{out.name}", parent=self.root)
             self.root.destroy()
+        except FileExistsError as e:
+            messagebox.showerror(
+                "Paper already exists",
+                f"{Path(e.filename).name if e.filename else 'The output file'} already exists.\n"
+                "Your existing file was not changed. Choose a different title or folder.",
+                parent=self.root,
+            )
         except Exception as e:
             messagebox.showerror("Error", str(e), parent=self.root)
 
